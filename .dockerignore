@@ -1,0 +1,15 @@
+**
+
+!edge/
+!edge/__init__.py
+!edge/main.py
+!edge/detector.py
+!edge/labels.py
+!edge/schemas.py
+!edge/requirements.txt
+
+!models/
+!models/optimized/
+!models/optimized/ssd_mobilenet_v2_official_int8_fast.tflite
+
+!Dockerfile

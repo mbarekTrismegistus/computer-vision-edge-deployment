@@ -1,0 +1,23 @@
+{
+  "name": "high_performance",
+  "cpus": 4,
+  "memory": 512,
+  "threads": 2,
+  "total_requests": 100,
+  "successful_requests": 100,
+  "failed_requests": 0,
+  "success_rate_percent": 100.0,
+  "mean_http_latency_ms": 153.09873063006307,
+  "p95_latency_ms": 184.10466030013595,
+  "p99_latency_ms": 194.1903808298958,
+  "mean_inference_ms": 143.4081,
+  "requests_per_second": 6.529452374512124,
+  "idle_memory_mb": 52.38,
+  "mean_memory_mb": 57.086,
+  "max_sampled_memory_mb": 60.12,
+  "mean_cpu_percent": 195.22466666666668,
+  "resource_samples": 15,
+  "oom_killed": false,
+  "container_running": true,
+  "duration_seconds": 15.315220061999753
+}

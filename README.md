@@ -1,3 +1,5 @@
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 # Computer Vision Edge Deployment
 
 An MLOps project for deploying resource-efficient object detection on constrained edge devices. The project optimizes a pretrained SSD MobileNet V2 detector, tracks experiments, versions artifacts, packages inference into lightweight containers, and centrally monitors a simulated fleet of five Raspberry Pi devices.

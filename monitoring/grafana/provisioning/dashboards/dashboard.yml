@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: Edge Monitoring
+    orgId: 1
+    folder: Edge Deployment
+    type: file
+    disableDeletion: false
+    editable: false
+    updateIntervalSeconds: 10
+    options:
+      path: /var/lib/grafana/dashboards

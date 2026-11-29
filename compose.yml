@@ -1,0 +1,94 @@
+x-edge-common: &edge-common
+  image: edge-detector:1.1.0
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: unless-stopped
+
+services:
+  pi-01:
+    <<: *edge-common
+    container_name: pi-01
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment:
+      NUM_THREADS: "1"
+    cpus: 1.0
+    mem_limit: 128m
+    memswap_limit: 128m
+
+  pi-02:
+    <<: *edge-common
+    container_name: pi-02
+    ports:
+      - "127.0.0.1:8002:8000"
+    environment:
+      NUM_THREADS: "1"
+    cpus: 1.0
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  pi-03:
+    <<: *edge-common
+    container_name: pi-03
+    ports:
+      - "127.0.0.1:8003:8000"
+    environment:
+      NUM_THREADS: "2"
+    cpus: 2.0
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  pi-04:
+    <<: *edge-common
+    container_name: pi-04
+    ports:
+      - "127.0.0.1:8004:8000"
+    environment:
+      NUM_THREADS: "2"
+    cpus: 2.0
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  pi-05:
+    <<: *edge-common
+    container_name: pi-05
+    ports:
+      - "127.0.0.1:8005:8000"
+    environment:
+      NUM_THREADS: "2"
+    cpus: 4.0
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: edge-prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--storage.tsdb.retention.size=1GB"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.0.2
+    container_name: edge-grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  prometheus_data:
+  grafana_data:

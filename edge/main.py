@@ -1,16 +1,28 @@
 import os
+import time
 from contextlib import asynccontextmanager
 
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, Query
-from fastapi import Request, UploadFile
+from fastapi import Request, UploadFile, Response
+from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 
 from edge.detector import Detector
 from edge.schemas import (
     HealthResponse,
     ModelResponse,
     PredictionResponse,
+)
+from edge.metrics import (
+    HTTP_REQUESTS,
+    HTTP_DURATION,
+    PREDICTIONS,
+    INFERENCE_DURATION,
+    DETECTIONS,
+    MODEL_SIZE,
+    MODEL_LOADED,
+    MODEL_THREADS,
 )
 
 
@@ -33,22 +45,71 @@ ALLOWED_TYPES = {
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    MODEL_LOADED.set(0)
+
     app.state.detector = Detector(
         model_path=MODEL_PATH,
         threads=NUM_THREADS,
     )
 
-    yield
+    MODEL_SIZE.set(
+        app.state.detector.model_path.stat().st_size
+    )
 
-    del app.state.detector
+    MODEL_THREADS.set(NUM_THREADS)
+    MODEL_LOADED.set(1)
+
+    try:
+        yield
+    finally:
+        MODEL_LOADED.set(0)
+        del app.state.detector
 
 
 app = FastAPI(
     title="Edge Object Detection API",
     description="Lightweight SSD MobileNet V2 inference service",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def monitor_requests(request: Request, call_next):
+    if request.url.path == "/metrics":
+        return await call_next(request)
+
+    start = time.perf_counter()
+    status = 500
+
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+
+    finally:
+        duration = time.perf_counter() - start
+
+        route = request.scope.get("route")
+        endpoint = getattr(route, "path", "unmatched")
+
+        HTTP_REQUESTS.labels(
+            method=request.method,
+            endpoint=endpoint,
+            status=str(status),
+        ).inc()
+
+        HTTP_DURATION.labels(
+            endpoint=endpoint
+        ).observe(duration)
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(
+        content=generate_latest(),
+        media_type=CONTENT_TYPE_LATEST,
+    )
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -70,7 +131,11 @@ def model_info(request: Request):
 def predict(
     request: Request,
     file: UploadFile = File(...),
-    threshold: float = Query(default=0.5, ge=0, le=1),
+    threshold: float = Query(
+        default=0.5,
+        ge=0,
+        le=1,
+    ),
 ):
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(
@@ -111,7 +176,17 @@ def predict(
             detail="Image dimensions exceed the limit",
         )
 
-    return request.app.state.detector.predict(
+    result = request.app.state.detector.predict(
         image,
         threshold=threshold,
     )
+
+    PREDICTIONS.inc()
+
+    INFERENCE_DURATION.observe(
+        result["inference_ms"] / 1000
+    )
+
+    DETECTIONS.inc(result["count"])
+
+    return result

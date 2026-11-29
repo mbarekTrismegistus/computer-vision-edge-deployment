@@ -6,6 +6,7 @@
 !edge/detector.py
 !edge/labels.py
 !edge/schemas.py
+!edge/metrics.py
 !edge/requirements.txt
 
 !models/

@@ -1,0 +1,96 @@
+groups:
+  - name: edge_fleet
+    rules:
+      - alert: EdgeServiceDown
+        expr: up{job="edge-detector"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Device {{ $labels.device_id }} is unavailable"
+          description: "Prometheus cannot scrape this device."
+
+      - alert: HighInferenceLatency
+        expr: |
+          rate(edge_inference_duration_seconds_sum[1m])
+          /
+          rate(edge_inference_duration_seconds_count[1m])
+          > 0.25
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "High latency on {{ $labels.device_id }}"
+          description: "Average inference latency exceeds 250 ms."
+
+      - alert: HighMemoryUsage
+        expr: |
+          process_resident_memory_bytes{
+            job="edge-detector",
+            memory_limit_mib="128"
+          } > 0.8 * 128 * 1024 * 1024
+          or
+          process_resident_memory_bytes{
+            job="edge-detector",
+            memory_limit_mib="256"
+          } > 0.8 * 256 * 1024 * 1024
+          or
+          process_resident_memory_bytes{
+            job="edge-detector",
+            memory_limit_mib="512"
+          } > 0.8 * 512 * 1024 * 1024
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {{ $labels.device_id }}"
+          description: "Process RSS exceeds 80% of the configured memory limit."
+
+      - alert: HighCPUUsage
+        expr: |
+          rate(process_cpu_seconds_total{
+            job="edge-detector",cpu_limit="1"
+          }[1m]) > 0.9
+          or
+          rate(process_cpu_seconds_total{
+            job="edge-detector",cpu_limit="2"
+          }[1m]) > 1.8
+          or
+          rate(process_cpu_seconds_total{
+            job="edge-detector",cpu_limit="4"
+          }[1m]) > 3.6
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on {{ $labels.device_id }}"
+          description: "Process CPU usage exceeds 90% of its CPU quota."
+
+      - alert: HighServerErrorRate
+        expr: |
+          sum by (device_id) (
+            rate(edge_http_requests_total{
+              endpoint="/predict",status=~"5.."
+            }[1m])
+          )
+          /
+          sum by (device_id) (
+            rate(edge_http_requests_total{
+              endpoint="/predict"
+            }[1m])
+          ) > 0.05
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "High error rate on {{ $labels.device_id }}"
+          description: "More than 5% of prediction requests return server errors."
+
+      - alert: ModelUnavailable
+        expr: edge_model_loaded == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Model unavailable on {{ $labels.device_id }}"
+          description: "The inference model is not loaded."

@@ -386,4 +386,12 @@ Other alert rules cover high inference latency, high process memory and CPU util
 - [Prometheus](https://prometheus.io/)
 - [Grafana](https://grafana.com/)
 
-Dataset, pretrained model and third-party components remain subject to their respective licenses. A repository-specific license has not been confirmed.
+
+## License
+
+This project was developed for academic and educational purposes.
+
+The original source code is licensed under the [MIT License](LICENSE).
+
+The COCO dataset, pretrained SSD MobileNet V2 model, and
+third-party components remain subject to their respective licenses.

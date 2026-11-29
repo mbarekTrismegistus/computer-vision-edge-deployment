@@ -1,0 +1,61 @@
+{
+  "configuration": "instrumented",
+  "repeats": 3,
+  "requests_per_repeat": 300,
+  "runs": [
+    {
+      "configuration": "instrumented",
+      "requests": 300,
+      "successful_requests": 300,
+      "failed_requests": 0,
+      "mean_http_latency_ms": 195.58525686000016,
+      "p95_http_latency_ms": 319.48839819990553,
+      "mean_inference_ms": 181.653,
+      "requests_per_second": 5.110850802199106,
+      "duration_seconds": 58.698641696000095,
+      "post_benchmark_docker_stats": "{\"BlockIO\":\"16.6MB / 0B\",\"CPUPerc\":\"0.19%\",\"Container\":\"edge-detector\",\"ID\":\"0514e279accd\",\"MemPerc\":\"22.38%\",\"MemUsage\":\"57.29MiB / 256MiB\",\"Name\":\"edge-detector\",\"NetIO\":\"49.8MB / 663kB\",\"PIDs\":\"9\"}"
+    },
+    {
+      "configuration": "instrumented",
+      "requests": 300,
+      "successful_requests": 300,
+      "failed_requests": 0,
+      "mean_http_latency_ms": 175.44079544999173,
+      "p95_http_latency_ms": 243.8777402000484,
+      "mean_inference_ms": 162.722,
+      "requests_per_second": 5.697690669496135,
+      "duration_seconds": 52.65291104800008,
+      "post_benchmark_docker_stats": "{\"BlockIO\":\"19.1MB / 0B\",\"CPUPerc\":\"0.19%\",\"Container\":\"edge-detector\",\"ID\":\"0514e279accd\",\"MemPerc\":\"22.40%\",\"MemUsage\":\"57.34MiB / 256MiB\",\"Name\":\"edge-detector\",\"NetIO\":\"99.5MB / 1.33MB\",\"PIDs\":\"8\"}"
+    },
+    {
+      "configuration": "instrumented",
+      "requests": 300,
+      "successful_requests": 300,
+      "failed_requests": 0,
+      "mean_http_latency_ms": 154.9885640799986,
+      "p95_http_latency_ms": 182.680173950007,
+      "mean_inference_ms": 144.42966666666666,
+      "requests_per_second": 6.449542499248759,
+      "duration_seconds": 46.514927227000044,
+      "post_benchmark_docker_stats": "{\"BlockIO\":\"19.1MB / 0B\",\"CPUPerc\":\"0.17%\",\"Container\":\"edge-detector\",\"ID\":\"0514e279accd\",\"MemPerc\":\"22.40%\",\"MemUsage\":\"57.35MiB / 256MiB\",\"Name\":\"edge-detector\",\"NetIO\":\"149MB / 1.98MB\",\"PIDs\":\"8\"}"
+    }
+  ],
+  "summary": {
+    "mean_http_latency_ms": {
+      "mean": 175.33820546333015,
+      "std": 20.298540826805258
+    },
+    "p95_http_latency_ms": {
+      "mean": 248.68210411665365,
+      "std": 68.53053326864614
+    },
+    "mean_inference_ms": {
+      "mean": 162.93488888888888,
+      "std": 18.612579815016787
+    },
+    "requests_per_second": {
+      "mean": 5.752694656981333,
+      "std": 0.6710387052300885
+    }
+  }
+}

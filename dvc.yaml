@@ -1,0 +1,41 @@
+stages:
+  train:
+    cmd: uv run --no-sync python -m src.train
+
+    deps:
+      - src/train.py
+      - src/optimization
+      - src/utils
+      - src/official_inference.py
+      - models/ssd_mobilenet_v2_320x320_coco17_tpu-8
+      - data/raw/val2017
+      - data/raw/annotations
+      - pyproject.toml
+      - uv.lock
+
+    params:
+      - experiment
+      - model
+      - training
+      - exporter
+
+    outs:
+      - models/candidate
+
+  evaluate:
+    cmd: .venv-edge/bin/python -m src.evaluate_candidate
+
+    deps:
+      - src/evaluate_candidate.py
+      - src/utils/config.py
+      - src/utils/data.py
+      - models/candidate
+      - data/raw/val2017
+      - data/raw/annotations
+      - requirements-evaluation.txt
+
+    params:
+      - evaluation
+
+    outs:
+      - outputs/candidate

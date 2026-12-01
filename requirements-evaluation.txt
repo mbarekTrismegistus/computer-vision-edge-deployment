@@ -1,0 +1,7 @@
+tflite-runtime==2.14.0
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+psutil==7.0.0
+pycocotools==2.0.11
+tqdm==4.70.1
+pyyaml==6.0.4

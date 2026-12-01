@@ -1,0 +1,29 @@
+experiment:
+  name: official_int8_fast
+  architecture: SSD MobileNet V2
+
+model:
+  path: models/ssd_mobilenet_v2_320x320_coco17_tpu-8
+
+training:
+  method: post_training_quantization
+  precision: int8
+  nms: fast
+  calibration_size: 100
+  calibration_seed: 42
+  max_detections: 100
+
+exporter:
+  commit: 8f3b2e48fff92a7fa8d504908b51a6eb51e868a0
+
+evaluation:
+  samples: 300
+  seed: 42
+  warmup_runs: 5
+  threads: 2
+
+quality_gate:
+  min_map: 0.22
+  min_accuracy_retention: 0.95
+  min_latency_improvement: 0.05
+  max_model_size_mb: 10

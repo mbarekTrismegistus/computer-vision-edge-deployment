@@ -15,3 +15,7 @@ mlartifacts/
 mlflow.db
 mlflow.db-shm
 mlflow.db-wal
+
+# Generated training artifacts
+/models/workspace/
+/models/candidate/

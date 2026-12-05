@@ -52,6 +52,6 @@ uv pip install --python .venv-edge/bin/python -r requirements-evaluation.txt
 
 echo "=== Verifying SSD exporter ==="
 
-PYTHONFAULTHANDLER=1 TF_USE_LEGACY_KERAS=1 PYTHONPATH="$EXPORTER_DIR/research" "$PYTHON_BIN" "$EXPORTER_DIR/research/object_detection/export_tflite_graph_tf2.py" --help
+PYTHONFAULTHANDLER=1 TF_USE_LEGACY_KERAS=1 PYTHONPATH="$EXPORTER_DIR/research" "$PYTHON_BIN" -c 'import object_detection.export_tflite_graph_tf2; print("SSD exporter import successful.")'
 
 echo "=== Environment setup complete ==="

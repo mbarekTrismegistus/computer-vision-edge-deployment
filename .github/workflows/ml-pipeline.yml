@@ -33,10 +33,10 @@ jobs:
       - name: Check patch formatting
         run: git diff --check
 
-  deploy:
-    name: Train, evaluate and register model
+  pipeline:
+    name: Train and evaluate model
     needs: validate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 180
 
@@ -69,13 +69,15 @@ jobs:
       - name: Pull DVC dependencies
         run: uv run --no-sync dvc pull
 
-      - name: Run training and evaluation pipeline
-        run: uv run --no-sync dvc repro
+      - name: Train and evaluate candidate
+        run: uv run --no-sync dvc repro --force
 
       - name: Push generated DVC artifacts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: uv run --no-sync dvc push
 
       - name: Open private MLflow SSH tunnel
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -97,11 +99,13 @@ jobs:
           exit 1
 
       - name: Track candidate experiment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           MLFLOW_TRACKING_URI: http://127.0.0.1:5000
         run: uv run --no-sync python -m src.track_candidate
 
       - name: Apply quality gate and register model
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           MLFLOW_TRACKING_URI: http://127.0.0.1:5000
         run: uv run --no-sync python -m src.register_model

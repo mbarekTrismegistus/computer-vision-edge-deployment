@@ -52,29 +52,31 @@ flowchart TD
     B --> C[DVC pull]
     C --> D[Training and optimization pipeline]
     D --> E[Candidate evaluation]
-    E --> F{Quality gates}
-    F -->|Pass| G[DVC push]
-    G --> H[MLflow experiment tracking]
-    H --> I[Model registration]
+    E --> F[DVC push]
+    F --> G[MLflow experiment tracking]
+    G --> H{Quality gates}
+    H -->|Pass| I[Model registration]
     I --> J[Champion alias]
-    F -->|Fail| K[Pipeline failure]
+    H -->|Fail| K[Pipeline failure]
 ```
 
-The pipeline uses the `master` branch as its production trigger. Pull requests run validation, while pushes to `master` run the complete model pipeline and, when successful, register and promote the candidate through MLflow.
+The pipeline targets `master`. Pull requests from branches in the same repository run validation, DVC restoration, and model evaluation; they do not push DVC artifacts or modify MLflow. A push to `master` runs the same pipeline and, after successful evaluation, pushes DVC artifacts, logs the candidate to MLflow, applies the quality gate, and registers and promotes an approved model.
 
 ### Edge deployment and monitoring
 
 ```mermaid
 flowchart TD
-    A[MLflow Model Registry on VPS] --> B[Model deployment updater]
-    B --> C[Model verification]
-    C --> D[Five edge containers]
-    D --> E[Prometheus]
-    E --> F[Grafana]
-    B --> G[Deployment health checks and rollback]
+    A[MLflow champion on VPS] --> B[Model deployment updater]
+    B --> C[Artifact verification]
+    C --> D[Versioned local model repository]
+    C --> E[Active model]
+    E --> F[Five edge containers]
+    F --> G[Prometheus]
+    G --> H[Grafana]
+    B --> I[Health checks and rollback]
 ```
 
-The deployment updater is intended to retrieve the registered champion from MLflow, verify the artifact and update the edge fleet. The exact registry connection and updater configuration must match the deployed Compose configuration.
+The updater polls the MLflow Model Registry for the `champion` alias. When a new version is detected, it downloads the TFLite artifact, verifies its integrity, archives the version and manifest in the local model repository, and updates the active model. It then restarts the edge containers and checks their health. If deployment fails, the previous model is restored.
 
 The five inference containers share the same optimized model and application image, but have different CPU, memory and thread limits. Prometheus collects metrics from each device, and Grafana provides centralized fleet visibility.
 
@@ -103,7 +105,9 @@ The five inference containers share the same optimized model and application ima
 ├── .github/workflows/       # GitHub Actions pipeline
 ├── benchmarks/              # Runtime, API, Docker and monitoring results
 ├── data/raw/                # DVC-managed COCO validation data
-├── deployment/               # Active model and deployment state
+├── deployment/
+│   ├── active/                # Model currently mounted by the edge containers
+│   └── model_repository/      # Versioned model artifacts and manifest
 ├── docs/screenshots/        # Project screenshots
 ├── edge/                     # Inference API and edge benchmarks
 ├── models/                   # DVC-managed pretrained and optimized models
@@ -131,7 +135,7 @@ The five inference containers share the same optimized model and application ima
 - uv
 - Docker Engine and Docker Compose v2
 - SSH access to the configured DVC remote
-- Access to the MLflow tracking server for model registry operations
+- Private network or SSH-tunnel access to the MLflow tracking server
 
 Commands assume Linux and execution from the repository root. Docker commands use `sudo`.
 
@@ -147,21 +151,11 @@ uv sync --locked --python 3.11
 uv run --no-sync dvc pull
 ```
 
-The configured DVC remote is named `storage`. If a dedicated SSH key is required, configure it locally:
-
-```bash
-uv run dvc remote modify --local storage keyfile ~/.ssh/YOUR_KEY
-```
-
-Then restore the artifacts:
-
-```bash
-uv run --no-sync dvc pull
-```
-
-DVC remote access requires authorized credentials. Never commit private keys or credentials.
+The configured DVC remote is named `storage` and uses SSH. DVC uses the SSH authentication available in the current environment. The remote URL and project configuration are stored in `.dvc/config`; private authentication material is kept outside the repository.
 
 ### Start the edge fleet and monitoring stack
+
+The model updater connects to MLflow at `http://127.0.0.1:5000`. Make the VPS MLflow service reachable through the configured private connection or SSH tunnel before starting the updater.
 
 ```bash
 sudo docker compose up -d --build
@@ -306,7 +300,7 @@ The GitHub Actions workflow is defined in:
 .github/workflows/ml-pipeline.yml
 ```
 
-It runs on pull requests targeting `master` and pushes to `master`.
+It runs on pull requests targeting `master` and pushes to `master`. Pull-request runs from the same repository execute the model pipeline without publishing artifacts or changing the MLflow registry.
 
 ### Validation job
 
@@ -314,7 +308,7 @@ The validation job checks Python syntax and patch formatting.
 
 ### Model pipeline job
 
-On an eligible push to `master`, the pipeline:
+On a push to `master`, the pipeline:
 
 1. Checks out the repository.
 2. Sets up uv and the Python environment.
@@ -340,7 +334,7 @@ The configured thresholds in `params.yaml` include:
 
 A candidate that fails the quality gate must not be promoted as the champion.
 
-GitHub Actions uses repository secrets for SSH credentials and VPS connection details. These secrets must be configured in the repository settings and must never be stored in source files.
+GitHub Actions authenticates to the VPS using repository-level SSH secrets. Authentication material is supplied to the workflow at runtime and is not stored in the repository.
 
 ## Edge inference API
 
@@ -422,15 +416,17 @@ for threads in 1 2 4 8; do .venv-edge/bin/python -m edge.test_runtime --threads 
 
 The model deployment component is responsible for detecting a newly approved champion, retrieving its TFLite artifact, validating its integrity, updating the active model and restarting the edge devices.
 
-The deployment process must preserve the following safeguards:
+The updater polls the MLflow `champion` alias at the configured interval (60 seconds in the Compose service). When the champion changes, it:
 
-- Verify the model artifact before replacing the active model.
-- Keep the previous model available for rollback.
-- Restart devices and verify their health.
-- Restore the previous model if deployment fails.
-- Avoid unnecessary restarts when the currently deployed model is already up to date.
+1. Downloads the registered TFLite artifact from MLflow.
+2. Verifies the downloaded artifact using its expected size and SHA-256 checksum.
+3. Stores the versioned artifact and updates `manifest.json` in `deployment/model_repository/`.
+4. Saves the current active model as the rollback copy.
+5. Replaces `deployment/active/model.tflite`.
+6. Restarts the five edge containers and checks each device's `/health` endpoint.
+7. Restores the previous model and restarts the fleet if the health check fails.
 
-The model registry connection must be configured consistently with the deployed updater and Compose configuration. The deployment mechanism should use the VPS-hosted MLflow registry as the source of truth.
+The `model-registry` Compose service serves the local versioned repository over HTTP on `127.0.0.1:8081`. The updater writes the downloaded champion into this repository and updates the active model from the verified artifact. The MLflow registry remains the source of truth for the approved `champion` version.
 
 ## Performance benchmarks
 
@@ -558,4 +554,3 @@ The original source code is licensed under the [MIT License](LICENSE). The COCO 
 - [GitHub Actions documentation](https://docs.github.com/en/actions)
 - [Prometheus documentation](https://prometheus.io/docs/)
 - [Grafana documentation](https://grafana.com/docs/)
-

@@ -97,6 +97,11 @@ jobs:
 
           echo "Could not connect to MLflow."
           exit 1
+      
+      - name: Check evaluation files
+        run: |
+          ls -lah outputs/candidate/
+          test -f outputs/candidate/predictions.json && echo "predictions.json exists" || echo "predictions.json missing"
 
       - name: Track candidate experiment
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'

@@ -19,3 +19,9 @@ mlflow.db-wal
 # Generated training artifacts
 /models/workspace/
 /models/candidate/
+
+# Published deployment models
+/deployment/model_repository/*
+!/deployment/model_repository/.gitkeep
+/deployment/active/*
+!/deployment/active/.gitkeep

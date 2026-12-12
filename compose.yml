@@ -1,9 +1,14 @@
+
 x-edge-common: &edge-common
   image: edge-detector:1.1.0
   build:
     context: .
     dockerfile: Dockerfile
   restart: unless-stopped
+  volumes:
+    - ./deployment/active:/models:ro
+  environment:
+    MODEL_PATH: /models/model.tflite
 
 services:
   pi-01:
@@ -12,6 +17,7 @@ services:
     ports:
       - "127.0.0.1:8001:8000"
     environment:
+      MODEL_PATH: /models/model.tflite
       NUM_THREADS: "1"
     cpus: 1.0
     mem_limit: 128m
@@ -23,6 +29,7 @@ services:
     ports:
       - "127.0.0.1:8002:8000"
     environment:
+      MODEL_PATH: /models/model.tflite
       NUM_THREADS: "1"
     cpus: 1.0
     mem_limit: 256m
@@ -34,6 +41,7 @@ services:
     ports:
       - "127.0.0.1:8003:8000"
     environment:
+      MODEL_PATH: /models/model.tflite
       NUM_THREADS: "2"
     cpus: 2.0
     mem_limit: 256m
@@ -45,6 +53,7 @@ services:
     ports:
       - "127.0.0.1:8004:8000"
     environment:
+      MODEL_PATH: /models/model.tflite
       NUM_THREADS: "2"
     cpus: 2.0
     mem_limit: 512m
@@ -56,10 +65,29 @@ services:
     ports:
       - "127.0.0.1:8005:8000"
     environment:
+      MODEL_PATH: /models/model.tflite
       NUM_THREADS: "2"
     cpus: 4.0
     mem_limit: 512m
     memswap_limit: 512m
+
+  model-registry:
+    image: python:3.11-alpine
+    container_name: edge-model-registry
+    command:
+      - python
+      - -m
+      - http.server
+      - "8080"
+      - --directory
+      - /repository
+      - --bind
+      - 0.0.0.0
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./deployment/model_repository:/repository:ro
+    restart: unless-stopped
 
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -89,6 +117,38 @@ services:
       - prometheus
     restart: unless-stopped
 
+  model-updater:
+    build:
+      context: .
+      dockerfile: Dockerfile.updater
+    container_name: edge-model-updater
+    network_mode: host
+    command:
+      - python
+      - /app/src/update_fleet.py
+      - --watch
+      - --interval
+      - "60"
+    environment:
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-http://127.0.0.1:5000}
+      MLFLOW_REGISTERED_MODEL_NAME: ssd-mobilenet-v2-edge
+      MLFLOW_MODEL_ALIAS: champion
+      MLFLOW_MODEL_ARTIFACT_PATH: model/model.tflite
+      MODEL_REGISTRY_URL: http://127.0.0.1:8081
+    volumes:
+      - ./src/update_fleet.py:/app/src/update_fleet.py:ro
+      - ./deployment/active:/app/deployment/active
+      - ./deployment/model_repository:/app/deployment/model_repository
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - model-registry
+      - pi-01
+      - pi-02
+      - pi-03
+      - pi-04
+      - pi-05
+    restart: unless-stopped
 volumes:
   prometheus_data:
   grafana_data:
+

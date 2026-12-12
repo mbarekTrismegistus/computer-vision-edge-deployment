@@ -1,3 +1,4 @@
+
 import mlflow
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
@@ -11,9 +12,7 @@ DEPLOYMENT_VARIANT = "official_int8_fast"
 
 
 def get_latest_candidate(client):
-    experiment = client.get_experiment_by_name(
-        EXPERIMENT_NAME
-    )
+    experiment = client.get_experiment_by_name(EXPERIMENT_NAME)
 
     if experiment is None:
         raise RuntimeError("MLflow experiment not found")
@@ -53,7 +52,20 @@ def get_champion(client):
         raise
 
 
-def check_quality_gate(client, run, champion, thresholds):
+def is_unchanged(candidate, champion_run):
+    candidate_sha = candidate.data.params.get("sha256")
+    champion_sha = champion_run.data.params.get("sha256")
+
+    if candidate_sha is None or champion_sha is None:
+        raise RuntimeError(
+            "Cannot compare candidate and champion: "
+            "missing SHA-256 metadata"
+        )
+
+    return candidate_sha == champion_sha
+
+
+def check_quality_gate(run, champion_run, thresholds):
     reasons = []
 
     metrics = run.data.metrics
@@ -62,7 +74,6 @@ def check_quality_gate(client, run, champion, thresholds):
     candidate_map = metrics.get("map_50_95")
     candidate_latency = metrics.get("mean_latency_ms")
     candidate_size = metrics.get("model_size_mb")
-    candidate_sha = params.get("sha256")
 
     if candidate_map is None:
         reasons.append("Missing map_50_95 metric")
@@ -76,7 +87,7 @@ def check_quality_gate(client, run, champion, thresholds):
     if params.get("runtime_compatible") != "true":
         reasons.append("Candidate is not runtime compatible")
 
-    if candidate_sha is None:
+    if params.get("sha256") is None:
         reasons.append("Missing candidate SHA-256")
 
     if reasons:
@@ -94,26 +105,23 @@ def check_quality_gate(client, run, champion, thresholds):
             f"maximum {thresholds['max_model_size_mb']:.2f} MB"
         )
 
-    if champion is not None:
-        champion_run = client.get_run(champion.run_id)
-
-        champion_sha = champion_run.data.params.get("sha256")
-
-        if candidate_sha == champion_sha:
-            reasons.append(
-                "Candidate model is identical to the current champion"
-            )
-
+    if champion_run is not None:
         champion_map = champion_run.data.metrics.get("map_50_95")
         champion_latency = champion_run.data.metrics.get(
             "mean_latency_ms"
         )
 
-        if not champion_map or not champion_latency:
+        if champion_map is None or champion_map <= 0:
             reasons.append(
-                "Current champion is missing comparison metrics"
+                "Current champion is missing valid mAP metrics"
             )
-        else:
+
+        if champion_latency is None or champion_latency <= 0:
+            reasons.append(
+                "Current champion is missing valid latency metrics"
+            )
+
+        if champion_map is not None and champion_map > 0:
             accuracy_retention = candidate_map / champion_map
 
             if accuracy_retention < thresholds[
@@ -125,6 +133,7 @@ def check_quality_gate(client, run, champion, thresholds):
                     f"{thresholds['min_accuracy_retention']:.4f}"
                 )
 
+        if champion_latency is not None and champion_latency > 0:
             latency_improvement = (
                 champion_latency - candidate_latency
             ) / champion_latency
@@ -153,15 +162,49 @@ def register_model():
 
     print(f"Candidate run: {run.info.run_id}")
 
-    if champion is None:
-        print("No champion exists. Applying initial quality checks.")
-    else:
+    champion_run = None
+
+    if champion is not None:
         print(f"Current champion version: {champion.version}")
+        champion_run = client.get_run(champion.run_id)
+
+        if is_unchanged(run, champion_run):
+            candidate_latency = run.data.metrics.get(
+                "mean_latency_ms"
+            )
+            champion_latency = champion_run.data.metrics.get(
+                "mean_latency_ms"
+            )
+
+            print("\nQUALITY GATE: UNCHANGED")
+            print("Candidate SHA-256 matches the current champion.")
+            print("Reproducible training produced the same artifact.")
+
+            if (
+                candidate_latency is not None
+                and champion_latency is not None
+                and champion_latency > 0
+            ):
+                difference = (
+                    champion_latency - candidate_latency
+                ) / champion_latency
+
+                print(
+                    f"Latency difference (informational): "
+                    f"{difference:.2%}"
+                )
+
+            print(f"Champion version: {champion.version}")
+            print("Registration skipped.")
+            print("Deployment skipped.")
+            return
+
+    else:
+        print("No champion exists. Applying initial quality checks.")
 
     reasons = check_quality_gate(
-        client,
         run,
-        champion,
+        champion_run,
         thresholds,
     )
 
@@ -253,3 +296,4 @@ def register_model():
 
 if __name__ == "__main__":
     register_model()
+

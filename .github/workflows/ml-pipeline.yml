@@ -1,0 +1,117 @@
+
+name: Edge ML Pipeline
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-ml-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate project
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Check Python syntax
+        run: python -m compileall -q src
+
+      - name: Check patch formatting
+        run: git diff --check
+
+  pipeline:
+    name: Train and evaluate model
+    needs: validate
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Configure SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+
+      - name: Configure known hosts
+        env:
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Set up project environments
+        run: bash scripts/setup.sh
+
+      - name: Pull DVC dependencies
+        run: uv run --no-sync dvc pull
+
+      - name: Train and evaluate candidate
+        run: uv run --no-sync dvc repro --force
+
+      - name: Push generated DVC artifacts
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: uv run --no-sync dvc push
+
+      - name: Open private MLflow SSH tunnel
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -o StrictHostKeyChecking=yes \
+              -o ExitOnForwardFailure=yes \
+              -f -N -L 5000:127.0.0.1:5000 \
+              "$VPS_USER@$VPS_HOST"
+
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:5000/health; then
+              echo "MLflow connection established."
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Could not connect to MLflow."
+          exit 1
+      
+      - name: Check evaluation files
+        run: |
+          ls -lah outputs/candidate/
+          test -f outputs/candidate/predictions.json && echo "predictions.json exists" || echo "predictions.json missing"
+
+      - name: Track candidate experiment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          MLFLOW_TRACKING_URI: http://127.0.0.1:5000
+        run: uv run --no-sync python -m src.track_candidate
+
+      - name: Apply quality gate and register model
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          MLFLOW_TRACKING_URI: http://127.0.0.1:5000
+        run: uv run --no-sync python -m src.register_model
+

@@ -1,0 +1,115 @@
+schema: '2.0'
+stages:
+  train:
+    cmd: uv run --no-sync python -m src.train
+    deps:
+    - path: data/raw/annotations
+      hash: md5
+      md5: 01e3d3bcf1060c4c86484826c3ef7011.dir
+      size: 19987840
+      nfiles: 1
+    - path: data/raw/val2017
+      hash: md5
+      md5: a0173f60761f977a5afe88aa2d75acb6.dir
+      size: 814705164
+      nfiles: 5000
+    - path: models/ssd_mobilenet_v2_320x320_coco17_tpu-8
+      hash: md5
+      md5: b55fb97419522847eed86b26472e0681.dir
+      size: 58246809
+      nfiles: 7
+    - path: pyproject.toml
+      hash: md5
+      md5: 86e7f1210f58e1e17425ea48e959b61b
+      size: 616
+    - path: src/official_inference.py
+      hash: md5
+      md5: f1192de52f89e260e6254e70f3e2a387
+      size: 1590
+    - path: src/optimization
+      hash: md5
+      md5: a33eee0c882061f170595587947e0821.dir
+      size: 10676
+      nfiles: 6
+    - path: src/train.py
+      hash: md5
+      md5: 3adbe50f735d1faef51aba3aaee00426
+      size: 1340
+    - path: src/utils
+      hash: md5
+      md5: f1ad599da44f8aa2d777fe7c81fc336c.dir
+      size: 9238
+      nfiles: 8
+    - path: uv.lock
+      hash: md5
+      md5: 079f3b809d02c85cce2f62443b030a85
+      size: 1148158
+    params:
+      params.yaml:
+        experiment:
+          name: official_int8_fast
+          architecture: SSD MobileNet V2
+        exporter:
+          commit: 8f3b2e48fff92a7fa8d504908b51a6eb51e868a0
+        model:
+          path: models/ssd_mobilenet_v2_320x320_coco17_tpu-8
+        training:
+          method: post_training_quantization
+          precision: int8
+          nms: fast
+          calibration_size: 100
+          calibration_seed: 42
+          max_detections: 100
+    outs:
+    - path: models/candidate
+      hash: md5
+      md5: 6088e532148352d270656b788c452132.dir
+      size: 6721546
+      nfiles: 2
+  evaluate:
+    cmd: .venv-edge/bin/python -m src.evaluate_candidate
+    deps:
+    - path: data/raw/annotations
+      hash: md5
+      md5: 01e3d3bcf1060c4c86484826c3ef7011.dir
+      size: 19987840
+      nfiles: 1
+    - path: data/raw/val2017
+      hash: md5
+      md5: a0173f60761f977a5afe88aa2d75acb6.dir
+      size: 814705164
+      nfiles: 5000
+    - path: models/candidate
+      hash: md5
+      md5: 6088e532148352d270656b788c452132.dir
+      size: 6721546
+      nfiles: 2
+    - path: requirements-evaluation.txt
+      hash: md5
+      md5: 47e6fe76e141809343ee9184b762df59
+      size: 132
+    - path: src/evaluate_candidate.py
+      hash: md5
+      md5: 1b639f9c3f16c153a15ae6b2fbb98083
+      size: 8044
+    - path: src/utils/config.py
+      hash: md5
+      md5: b6078a70c1e5ac2ce1647355fc3ea462
+      size: 269
+    - path: src/utils/data.py
+      hash: md5
+      md5: fb1c57980ff02d5e3c4e1b37d6dc5e81
+      size: 1677
+    params:
+      params.yaml:
+        evaluation:
+          samples: 300
+          seed: 42
+          warmup_runs: 5
+          threads: 2
+    outs:
+    - path: outputs/candidate
+      hash: md5
+      md5: 19bde4f8caf9d58550581be3e4d5b704.dir
+      size: 15791302
+      nfiles: 3

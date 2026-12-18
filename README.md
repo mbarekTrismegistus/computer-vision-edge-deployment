@@ -549,8 +549,17 @@ The original source code is licensed under the [MIT License](LICENSE). The COCO 
 - [COCO dataset](https://cocodataset.org/)
 - [TensorFlow Object Detection API](https://github.com/tensorflow/models/tree/master/research/object_detection)
 - [TensorFlow Lite post-training quantization](https://www.tensorflow.org/lite/performance/post_training_quantization)
-- [DVC documentation](https://dvc.org/doc)
-- [MLflow documentation](https://mlflow.org/docs/latest/index.html)
-- [GitHub Actions documentation](https://docs.github.com/en/actions)
-- [Prometheus documentation](https://prometheus.io/docs/)
-- [Grafana documentation](https://grafana.com/docs/)
+- [MLflow](https://mlflow.org/)
+- [DVC](https://dvc.org/)
+- [Prometheus](https://prometheus.io/)
+- [Grafana](https://grafana.com/)
+
+
+## License
+
+This project was developed for academic and educational purposes.
+
+The original source code is licensed under the [MIT License](LICENSE).
+
+The COCO dataset, pretrained SSD MobileNet V2 model, and
+third-party components remain subject to their respective licenses.
